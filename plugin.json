@@ -1,0 +1,14 @@
+{
+  "name": "agy-coldstart-intro",
+  "displayName": "AGY Cold-Start Intro (2K 60fps)",
+  "description": "Zero-ASAR native CDP 2K 60fps six-act interactive cold-start cinematic intro for Antigravity, with instant ESC skip, isolated iframe lifecycle, and zero conflict with AGY-Context.",
+  "version": "1.0.0",
+  "logo": "assets/logo.svg",
+  "homepage": "https://github.com/Piflyfly/agy-coldstart-intro",
+  "repository": "https://github.com/Piflyfly/agy-coldstart-intro",
+  "suggestedPrompts": [
+    "在当前 Antigravity 窗口里重播一遍 2K 60fps 冷启动动画",
+    "查看冷启动动画插件（agy-coldstart-intro）的运行状态与上次触发记录",
+    "暂停或恢复下次冷启动自动播放"
+  ]
+}

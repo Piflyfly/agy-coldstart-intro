@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ANTIGRAVITY // 2K 60FPS Cold-Start Interactive Intro</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Simulated Antigravity IDE behind the overlay (hidden automatically in ?embed=1 plugin mode) -->
+  <div id="mock-ide" class="mock-ide">
+    <header class="mock-titlebar">
+      <div class="mock-brand">
+        <span class="mock-star-dot">✦</span>
+        <span>ANTIGRAVITY</span>
+        <span class="mock-badge">2K 60FPS READY</span>
+      </div>
+      <div class="mock-status">CDP OVERLAY READY // ZERO-ASAR MODE</div>
+    </header>
+    <main class="mock-workspace">
+      <aside class="mock-sidebar">
+        <div class="mock-side-title">EXPLORER</div>
+        <div class="mock-file active">✦ coldstart-intro/</div>
+        <div class="mock-file indent">index.html</div>
+        <div class="mock-file indent">styles.css</div>
+        <div class="mock-file indent">intro-engine.js</div>
+        <div class="mock-file indent">assets/ (2K 60fps)</div>
+      </aside>
+      <section class="mock-center">
+        <div class="mock-hero">
+          <div class="mock-hero-star">✦</div>
+          <h1>欢迎来到反重力</h1>
+          <p>ANTIGRAVITY WORKSPACE SYNCHRONIZED // 2K CINEMATIC SEQUENCE COMPLETE</p>
+          <button id="mock-replay-btn" class="mock-replay-btn">↻ REPLAY COLD-START SEQUENCE</button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- =========================================================
+       Full-Screen 2K 60fps Cold-Start Interactive Overlay
+       ========================================================= -->
+  <div id="agy-intro-overlay" class="agy-overlay state-walk" role="dialog" aria-label="Antigravity Cold-Start Intro">
+    <!-- Visual Stage: 2K WebP Keyframes + 2K True 60fps Video Slots -->
+    <div class="scene-stage">
+      <!-- Act 0: Lunar Walk Standby (Scene A - 2K Native WebP + WebGL Infinite Forward-Walking Ground) -->
+      <div id="scene-far" class="scene-layer active">
+        <div id="parallax-far" class="scene-parallax gl-stage" data-depth="16">
+          <img id="img-far" src="assets/epicv14_2k_sceneA.webp" data-fallback="assets/epicv12_kling4_sceneA_2k.png" alt="Lunar Plain Hyper-Elevator Spire" class="scene-img" />
+          <canvas id="walk-gl-canvas" class="walk-gl-canvas"></canvas>
+          <div class="scene-fallback-lunar"></div>
+        </div>
+        <div class="lunar-vignette"></div>
+      </div>
+
+      <!-- Act 1: Click #1 — 2K 60fps Cinema Speed-Ramped Approach (~2.4s) -->
+      <div id="scene-approach-video" class="scene-layer video-layer">
+        <video id="vid-approach" class="scene-video" playsinline muted preload="auto">
+          <source src="assets/epicv14_2k_clip1_approach_60fps.mp4" type="video/mp4" />
+        </video>
+        <div class="lunar-vignette subtle"></div>
+      </div>
+
+      <!-- Act 2: Arrived Before 45m Ice-Blue Gate (Scene B - 2K WebP + 3D Tilt-Up Gaze) -->
+      <div id="scene-near" class="scene-layer">
+        <div id="parallax-near" class="scene-parallax tilt-rig" data-depth="14">
+          <img id="img-near" src="assets/epicv14_2k_sceneB.webp" data-fallback="assets/epicv13_kling4_sceneB_2k.png" alt="Hyper-Elevator Ice-Blue Portal" class="scene-img" />
+          <div class="scene-fallback-lunar"></div>
+        </div>
+        <div class="lunar-vignette"></div>
+      </div>
+
+      <!-- Act 5: One-Take 2K 60fps Climax (Scene C -> D: Corridor Push-In & Gemini Turnaround, 6.0s) -->
+      <div id="scene-turn-video" class="scene-layer video-layer">
+        <video id="vid-turn" class="scene-video" playsinline muted preload="auto">
+          <source src="assets/epicv14_2k_clip2_turn_60fps.mp4" type="video/mp4" />
+        </video>
+        <div class="vista-vignette subtle"></div>
+      </div>
+
+      <!-- Fallback Vista (Scene C - 2K WebP) -->
+      <div id="scene-vista" class="scene-layer">
+        <div class="scene-parallax" data-depth="10">
+          <img id="img-vista" src="assets/epicv14_2k_sceneC.webp" data-fallback="assets/epicv13_kling4_sceneC_2k.png" alt="Orbital Observatory Corridor Vista" class="scene-img" />
+          <div class="scene-fallback-vista"></div>
+        </div>
+        <div class="vista-vignette"></div>
+      </div>
+
+      <!-- Act 6 Seamless End-Hold Frame (Scene D - 2K WebP + Living Star of Hope) -->
+      <div id="scene-closeup" class="scene-layer">
+        <div class="scene-parallax" data-depth="8">
+          <img id="img-closeup" src="assets/epicv14_2k_sceneD.webp" data-fallback="assets/epicv13_kling4_sceneD_2k.png" alt="Gemini Turnaround Star of Hope" class="scene-img" />
+          <div class="scene-fallback-closeup"></div>
+        </div>
+        <div class="closeup-vignette"></div>
+      </div>
+    </div>
+
+    <!-- Real-Time 2K 60fps Canvas VFX Layer -->
+    <canvas id="fx-canvas" class="fx-canvas"></canvas>
+
+    <!-- Heavy Sci-Fi Double Elevator Doors (Act 4: Slide Open on Orbital Deck Arrival) -->
+    <div id="elevator-doors" class="elevator-doors" aria-hidden="true">
+      <div class="door-panel door-left">
+        <div class="door-tech-lines"></div>
+        <div class="door-strip"></div>
+        <div class="door-label">DECK-09 // ORBITAL OBSERVATORY</div>
+      </div>
+      <div class="door-seam-glow"></div>
+      <div class="door-panel door-right">
+        <div class="door-tech-lines"></div>
+        <div class="door-strip"></div>
+        <div class="door-label">AGY-α // GRAVITY SEAL</div>
+      </div>
+    </div>
+
+    <!-- =======================================================
+         ACT 0 HUD: Lunar Walk Standby & Click #1 Prompt (ALL ENGLISH)
+         ======================================================= -->
+    <div id="walk-hud" class="walk-hud visible">
+      <div class="hud-corner tl"></div>
+      <div class="hud-corner tr"></div>
+      <div class="hud-corner bl"></div>
+      <div class="hud-corner br"></div>
+
+      <div class="rhine-top-brand">
+        <div class="rhine-brand-badge">
+          <span class="rhine-a-emblem">A</span>
+          <div class="rhine-brand-text">
+            <div class="brand-main">ANTIGRAVITY</div>
+            <div class="brand-sub">LUNAR SURFACE // SECTOR 09</div>
+          </div>
+        </div>
+        <div class="rhine-micro-meta">GRAVITY: 0.16 G &nbsp;|&nbsp; GAIT: CONTINUOUS TRAVERSAL &nbsp;|&nbsp; SPIRE DISTANCE: 12.4 KM</div>
+      </div>
+
+      <button id="walk-trigger" class="walk-trigger" type="button" aria-label="Approach Hyper-Elevator">
+        <div class="walk-reticle">
+          <span class="reticle-ring outer"></span>
+          <span class="reticle-ring inner"></span>
+          <span class="reticle-dot"></span>
+        </div>
+        <div class="walk-copy">
+          <div class="walk-kicker">HYPER-DIMENSIONAL GRAVITY SPIRE DETECTED</div>
+          <div class="walk-title">APPROACH ELEVATOR</div>
+          <div class="walk-cta">
+            <span class="pulse-dot"></span>
+            <span>CLICK ANYWHERE TO APPROACH</span>
+          </div>
+        </div>
+      </button>
+
+      <div class="rhine-footer">
+        <span>SURFACE TRAVERSAL // ANTI-G CORRIDOR ONLINE</span>
+        <span>ANTIGRAVITY OS // 2K 60FPS CINEMATIC</span>
+      </div>
+    </div>
+
+    <!-- Act 1 Minimal Transit HUD during High-Speed Approach -->
+    <div id="approach-hud" class="approach-hud" aria-hidden="true">
+      <div class="approach-pill">
+        <span class="pulse-dot"></span>
+        <span>ENGAGING HIGH-SPEED APPROACH</span>
+        <span id="approach-dist" class="approach-dist">180 M</span>
+      </div>
+    </div>
+
+    <!-- =======================================================
+         ACT 2 HUD: Refined Rhine Precision Auth Ring + 3D Look-Up Gaze (ALL ENGLISH)
+         ======================================================= -->
+    <div id="rhine-hud" class="rhine-hud dismissed">
+      <div class="hud-corner tl"></div>
+      <div class="hud-corner tr"></div>
+      <div class="hud-corner bl"></div>
+      <div class="hud-corner br"></div>
+
+      <div class="rhine-top-brand">
+        <div class="rhine-brand-badge">
+          <span class="rhine-a-emblem">A</span>
+          <div class="rhine-brand-text">
+            <div class="brand-main">ANTIGRAVITY</div>
+            <div class="brand-sub">HYPER-ELEVATOR TERMINAL // OS-2.43</div>
+          </div>
+        </div>
+        <div class="rhine-micro-meta">TERMINAL: AGY-LUNAR-01 &nbsp;|&nbsp; GATE HEIGHT: 45 M &nbsp;|&nbsp; PITCH: <span id="hud-pitch">+0.0°</span></div>
+      </div>
+
+      <!-- Subtle Left Pitch Horizon Indicator -->
+      <div class="pitch-rail" aria-hidden="true">
+        <span class="pitch-label">UP</span>
+        <div class="pitch-track">
+          <div id="pitch-marker" class="pitch-marker"></div>
+        </div>
+        <span class="pitch-label">0°</span>
+      </div>
+
+      <div class="rhine-side-card left-card">
+        <div class="card-head">
+          <span class="dot-cyan"></span>
+          <span>CHAMBER TELEMETRY</span>
+        </div>
+        <div class="card-wave">
+          <svg viewBox="0 0 160 36" preserveAspectRatio="none">
+            <path id="rhine-wave-path" d="M0,18 Q20,6 40,18 T80,18 T120,18 T160,18" fill="none" stroke="#4FD1C5" stroke-width="1.4" />
+            <line x1="0" y1="18" x2="160" y2="18" stroke="rgba(255,255,255,0.16)" stroke-dasharray="2 3" />
+          </svg>
+        </div>
+        <div class="card-kv"><span>GRAVITY</span><strong id="kv-gravity">0.16 G</strong></div>
+        <div class="card-kv"><span>OPTICAL PITCH</span><strong id="kv-pitch">+0.0°</strong></div>
+        <div class="card-kv"><span>TARGET</span><strong>DECK α-09</strong></div>
+      </div>
+
+      <div class="rhine-side-card right-card">
+        <div class="card-head">
+          <span class="dot-red"></span>
+          <span>CLEARANCE MATRIX</span>
+        </div>
+        <div class="matrix-pills">
+          <span class="step-pill" data-step="1">S-01</span>
+          <span class="step-pill" data-step="2">S-02</span>
+          <span class="step-pill" data-step="3">S-03</span>
+          <span class="step-pill" data-step="4">S-04</span>
+        </div>
+        <div class="verify-log" id="rhine-verify-log">
+          <div>&gt; PORTAL ARRIVAL: CONFIRMED</div>
+          <div>&gt; GRAVITY SHAFT: STANDBY</div>
+          <div>&gt; CLICK CORE TO LAUNCH</div>
+        </div>
+      </div>
+
+      <button id="rhine-trigger" class="rhine-core-trigger" type="button" aria-label="Authorize Orbital Ascent">
+        <svg class="rhine-dial-svg" viewBox="0 0 520 520">
+          <defs>
+            <radialGradient id="coreGlow" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="rgba(79, 209, 197, 0.16)" />
+              <stop offset="68%" stop-color="rgba(10, 18, 30, 0.44)" />
+              <stop offset="100%" stop-color="rgba(8, 12, 22, 0.08)" />
+            </radialGradient>
+            <filter id="cyanGlow" x="-25%" y="-25%" width="150%" height="150%">
+              <feGaussianBlur stdDeviation="3.2" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          </defs>
+
+          <circle cx="260" cy="260" r="218" fill="url(#coreGlow)" stroke="rgba(232,240,245,0.24)" stroke-width="1.2" />
+          <g id="dial-outer-ticks" class="dial-rotate-slow"></g>
+
+          <g class="dial-rotate-rev">
+            <circle cx="260" cy="260" r="188" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="1" stroke-dasharray="14 8 3 8" />
+            <circle cx="260" cy="260" r="176" fill="none" stroke="rgba(79,209,197,0.42)" stroke-width="1.2" stroke-dasharray="62 42" />
+          </g>
+
+          <g id="dial-progress-group" filter="url(#cyanGlow)" transform="rotate(-90 260 260)">
+            <circle id="dial-progress-arc" cx="260" cy="260" r="162" fill="none" stroke="#4FD1C5" stroke-width="4.2"
+                    stroke-linecap="butt" stroke-dasharray="1018" stroke-dashoffset="1018" />
+            <circle cx="260" cy="260" r="154" fill="none" stroke="rgba(79,209,197,0.28)" stroke-width="1" stroke-dasharray="4 6" />
+          </g>
+
+          <g id="dial-latches" class="dial-latches">
+            <g class="latch latch-0" transform="rotate(-14 260 260)">
+              <rect x="255" y="42" width="10" height="46" rx="1.5" fill="rgba(235,242,246,0.9)" stroke="#16202C" stroke-width="1.2" />
+              <rect x="251" y="96" width="18" height="7" rx="1" fill="#18222F" stroke="#4FD1C5" stroke-width="1" />
+            </g>
+            <g class="latch latch-1" transform="rotate(76 260 260)">
+              <rect x="255" y="42" width="10" height="46" rx="1.5" fill="rgba(235,242,246,0.9)" stroke="#16202C" stroke-width="1.2" />
+              <rect x="251" y="96" width="18" height="7" rx="1" fill="#18222F" stroke="#4FD1C5" stroke-width="1" />
+            </g>
+            <g class="latch latch-2" transform="rotate(166 260 260)">
+              <rect x="255" y="42" width="10" height="46" rx="1.5" fill="rgba(235,242,246,0.9)" stroke="#16202C" stroke-width="1.2" />
+              <rect x="251" y="96" width="18" height="7" rx="1" fill="#18222F" stroke="#4FD1C5" stroke-width="1" />
+            </g>
+            <g class="latch latch-3" transform="rotate(256 260 260)">
+              <rect x="255" y="42" width="10" height="46" rx="1.5" fill="rgba(235,242,246,0.9)" stroke="#16202C" stroke-width="1.2" />
+              <rect x="251" y="96" width="18" height="7" rx="1" fill="#18222F" stroke="#4FD1C5" stroke-width="1" />
+            </g>
+          </g>
+
+          <g id="dial-red-axis" class="dial-red-axis" transform="rotate(-16 260 260)">
+            <line x1="28" y1="260" x2="112" y2="260" stroke="rgba(255,255,255,0.45)" stroke-width="1" />
+            <line x1="408" y1="260" x2="492" y2="260" stroke="rgba(255,255,255,0.45)" stroke-width="1" />
+            <polygon points="36,260 50,253 50,267" fill="#FF5A5F" />
+            <polygon points="484,260 470,253 470,267" fill="#FF5A5F" />
+          </g>
+
+          <circle cx="260" cy="260" r="118" fill="rgba(8, 13, 24, 0.44)" stroke="rgba(255,255,255,0.34)" stroke-width="1.1" />
+          <circle cx="260" cy="260" r="110" fill="none" stroke="rgba(79,209,197,0.38)" stroke-width="1" stroke-dasharray="2 4" />
+        </svg>
+
+        <div class="rhine-center-copy">
+          <div class="rhine-stage-tag" id="rhine-stage-tag">AG-01 // PORTAL LOCK</div>
+          <div class="rhine-cn-title" id="rhine-cn-title">INITIATE ASCENT</div>
+          <div class="rhine-en-sub" id="rhine-en-sub">HYPER-DIMENSIONAL ELEVATOR</div>
+          <div class="rhine-cta-pill" id="rhine-cta-pill">
+            <span class="pulse-dot"></span>
+            <span id="rhine-cta-text">CLICK TO LAUNCH</span>
+          </div>
+        </div>
+      </button>
+
+      <div class="rhine-gaze-hint">MOVE OR DRAG UP TO LOOK UP AT THE SPIRE &nbsp;·&nbsp; CLICK CORE OR PRESS SPACE TO LAUNCH</div>
+
+      <div class="rhine-footer">
+        <span>PROTOCOL: ANTI-G ELEVATOR LINK // ZERO-ASAR OVERLAY</span>
+        <span>POWERED BY ANTIGRAVITY ✦</span>
+      </div>
+    </div>
+
+    <!-- =======================================================
+         ACT 3 HUD: Hyper-Speed Orbital Ascent (ALL ENGLISH)
+         ======================================================= -->
+    <div id="ascent-hud" class="ascent-hud" aria-hidden="true">
+      <div class="ascent-metric left">
+        <div class="metric-label">ALTITUDE</div>
+        <div class="metric-val"><span id="hud-alt">0.00</span> <small>km</small></div>
+        <div class="metric-sub">LUNAR SURFACE → ORBITAL DECK α</div>
+      </div>
+      <div class="ascent-center-reticle">
+        <div class="reticle-arrow">▲</div>
+        <div class="reticle-tag">HYPER-SPEED ASCENT</div>
+        <div class="reticle-bar"><div id="ascent-bar-fill" class="reticle-bar-fill"></div></div>
+      </div>
+      <div class="ascent-metric right">
+        <div class="metric-label">VELOCITY</div>
+        <div class="metric-val"><span id="hud-vel">0.00</span> <small>km/s</small></div>
+        <div class="metric-sub">GRAVITY FIELD: <span id="hud-g">0.16 G</span></div>
+      </div>
+    </div>
+
+    <!-- =======================================================
+         ACT 5 & 6 CLIMAX: ONLY "欢迎来到反重力" IN CHINESE
+         ======================================================= -->
+    <div id="welcome-caption" class="welcome-caption" aria-hidden="true">
+      <div class="welcome-kicker">ORBITAL OBSERVATION DECK // AGY-α SYNCHRONIZED</div>
+      <div class="welcome-divider">
+        <span class="div-line"></span>
+        <span class="div-star">✦</span>
+        <span class="div-line"></span>
+      </div>
+      <h1 class="welcome-title" id="welcome-title">欢迎来到反重力</h1>
+      <div class="welcome-en">W E L C O M E &nbsp; T O &nbsp; A N T I G R A V I T Y</div>
+    </div>
+
+    <div id="flash-veil" class="flash-veil"></div>
+
+    <!-- Top-Right Persistent Controls (ALL ENGLISH) -->
+    <div class="overlay-top-controls">
+      <button id="btn-mute" class="ctrl-chip" type="button" title="Toggle Audio">
+        <span id="mute-icon">🔊</span> AUDIO ON
+      </button>
+      <button id="btn-skip" class="ctrl-chip skip-chip" type="button" title="Press Esc to Skip">
+        SKIP <kbd>ESC</kbd>
+      </button>
+    </div>
+  </div>
+
+  <!-- Prototype Preview Control Dock (hidden automatically in ?embed=1 plugin mode) -->
+  <div id="prototype-dock" class="prototype-dock">
+    <div class="dock-group">
+      <span class="dock-label">2K PREVIEW</span>
+      <button class="dock-btn primary" data-action="replay">↻ REPLAY</button>
+      <button class="dock-btn" data-action="autoplay">▶ AUTOPLAY</button>
+    </div>
+    <div class="dock-sep"></div>
+    <div class="dock-group">
+      <span class="dock-label">ACTS</span>
+      <button class="dock-btn" data-jump="walk">0·WALK</button>
+      <button class="dock-btn" data-jump="approach">1·RUSH</button>
+      <button class="dock-btn" data-jump="rhine">2·RHINE</button>
+      <button class="dock-btn" data-jump="ascent">3·ASCENT</button>
+      <button class="dock-btn" data-jump="vista">5·TURN &amp; REVEAL</button>
+    </div>
+    <div class="dock-sep"></div>
+    <div class="dock-group">
+      <label class="dock-toggle"><input type="checkbox" id="chk-voice" checked /> VOICE</label>
+      <label class="dock-toggle"><input type="checkbox" id="chk-hold" /> HOLD END</label>
+    </div>
+  </div>
+
+  <script src="intro-engine.js"></script>
+</body>
+</html>

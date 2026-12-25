@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "coldstart": {
+      "command": "node",
+      "args": [
+        "${PLUGIN_ROOT}/mcp/coldstart-host.mjs"
+      ]
+    }
+  }
+}
