@@ -410,7 +410,16 @@ export function checkBundledAssets() {
     'assets/epicv14_rock2.webp',
     'assets/epicv14_rock3.webp',
     'assets/epicv14_rock4.webp',
-    'assets/welcome_zh.mp3'
+    'assets/welcome_zh.mp3',
+    'assets/audio/lunar_ambience.mp3',
+    'assets/audio/approach_rush.mp3',
+    'assets/audio/rhine_deploy.mp3',
+    'assets/audio/rhine_verify.mp3',
+    'assets/audio/hyper_ascent.mp3',
+    'assets/audio/airlock_door.mp3',
+    'assets/audio/hope_star_chime.mp3',
+    'assets/audio/orbital_score.mp3',
+    'assets/audio/welcome_en_cinema.mp3'
   ];
   const missing = required.filter((rel) => !fs.existsSync(path.join(WEB_ROOT, rel)));
   return { ok: missing.length === 0, total: required.length, missing };

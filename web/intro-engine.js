@@ -36,17 +36,82 @@
   };
 
   /* =========================================================
-     2. Web Audio Sci-Fi SFX Synthesizer + Mandarin Welcome Voice
+     2. Studio Cinema Multi-Track Audio Engine (Lone Trail / Rhine Lab Edition)
+        - Preloaded 48kHz stereo ElevenLabs SFX + Mureka 9 Orbital Score
+        - Cinema hall-reverberant Mandarin welcome voice + smooth BGM auto-ducking
+        - Sample-accurate seamless lunar ambience loop + gaze-reactive spire filter
+        - Master bus DynamicsCompressor + click-free fade-out on skip/reveal
      ========================================================= */
   class SciFiAudio {
     constructor() {
       this.ctx = null;
       this.muted = false;
       this.voiceEnabled = true;
-      this.welcomeVoice = new Audio('assets/welcome_zh.mp3');
-      this.welcomeVoice.preload = 'auto';
-      this.welcomeVoice.volume = 0.94;
-      this.activeNodes = [];
+
+      this.masterGain = null;
+      this.compressor = null;
+      this.ambienceBus = null;
+      this.ambienceFilter = null;
+      this.sfxBus = null;
+      this.musicBus = null;
+      this.voiceBus = null;
+      this.stepReverb = null;
+
+      this.assetUrls = {
+        lunarAmbience: 'assets/audio/lunar_ambience.mp3',
+        approachRush: 'assets/audio/approach_rush.mp3',
+        rhineDeploy: 'assets/audio/rhine_deploy.mp3',
+        rhineVerify: 'assets/audio/rhine_verify.mp3',
+        hyperAscent: 'assets/audio/hyper_ascent.mp3',
+        airlockDoor: 'assets/audio/airlock_door.mp3',
+        hopeStarChime: 'assets/audio/hope_star_chime.mp3',
+        orbitalScore: 'assets/audio/orbital_score.mp3',
+        welcomeVoice: 'assets/audio/welcome_en_cinema.mp3'
+      };
+
+      this.rawBuffers = new Map();
+      this.decodedBuffers = new Map();
+      this.decodePromises = new Map();
+
+      this.activeNodes = new Set();
+      this.scheduledTimers = [];
+      this.ambienceNode = null;
+      this.ambienceMode = null; // 'walk' | 'rhine' | null
+      this.scoreNode = null;
+      this.voiceNode = null;
+
+      // Fallback HTMLAudio if Web Audio decode ever fails
+      this.fallbackVoice = new Audio('assets/audio/welcome_en_cinema.mp3');
+      this.fallbackVoice.preload = 'auto';
+      this.fallbackVoice.volume = 0.95;
+
+      this._preloadAllRaw();
+      this._bindUnlockHooks();
+    }
+
+    _preloadAllRaw() {
+      Object.entries(this.assetUrls).forEach(([key, url]) => {
+        fetch(url)
+          .then((res) => (res.ok ? res.arrayBuffer() : null))
+          .then((buf) => {
+            if (!buf) return;
+            this.rawBuffers.set(key, buf);
+            if (this.ctx) this._decodeKey(key);
+          })
+          .catch(() => {});
+      });
+    }
+
+    _bindUnlockHooks() {
+      const unlock = () => {
+        if (this.muted) return;
+        const ctx = this.ensureContext();
+        if (ctx && ctx.state === 'running' && this.ambienceMode && !this.ambienceNode) {
+          this._startAmbienceLoop(this.ambienceMode);
+        }
+      };
+      window.addEventListener('pointerdown', unlock, { passive: true });
+      window.addEventListener('keydown', unlock, { passive: true });
     }
 
     ensureContext() {
@@ -55,301 +120,518 @@
         const AC = window.AudioContext || window.webkitAudioContext;
         if (!AC) return null;
         this.ctx = new AC();
+        this._buildMixBus(this.ctx);
+        // Kick off decode for all preloaded raw buffers
+        this.rawBuffers.forEach((_, key) => this._decodeKey(key));
       }
       if (this.ctx.state === 'suspended') {
-        this.ctx.resume().catch(() => {});
+        this.ctx.resume().then(() => {
+          if (!this.muted && this.ambienceMode && !this.ambienceNode) {
+            this._startAmbienceLoop(this.ambienceMode);
+          }
+        }).catch(() => {});
       }
       return this.ctx;
     }
 
-    stopAll() {
+    _buildMixBus(ctx) {
+      this.compressor = ctx.createDynamicsCompressor();
+      this.compressor.threshold.setValueAtTime(-10, ctx.currentTime);
+      this.compressor.knee.setValueAtTime(14, ctx.currentTime);
+      this.compressor.ratio.setValueAtTime(3.2, ctx.currentTime);
+      this.compressor.attack.setValueAtTime(0.008, ctx.currentTime);
+      this.compressor.release.setValueAtTime(0.18, ctx.currentTime);
+
+      this.masterGain = ctx.createGain();
+      this.masterGain.gain.setValueAtTime(this.muted ? 0.0001 : 0.96, ctx.currentTime);
+      this.masterGain.connect(this.compressor);
+      this.compressor.connect(ctx.destination);
+
+      // Ambience bus with gaze-reactive warm lowpass filter
+      this.ambienceFilter = ctx.createBiquadFilter();
+      this.ambienceFilter.type = 'lowpass';
+      this.ambienceFilter.frequency.setValueAtTime(1750, ctx.currentTime);
+      this.ambienceFilter.Q.setValueAtTime(0.7, ctx.currentTime);
+
+      this.ambienceBus = ctx.createGain();
+      this.ambienceBus.gain.setValueAtTime(0.0001, ctx.currentTime);
+      this.ambienceFilter.connect(this.ambienceBus);
+      this.ambienceBus.connect(this.masterGain);
+
+      // Independent SFX, Music (duckable), and Cinema Voice buses
+      this.sfxBus = ctx.createGain();
+      this.sfxBus.gain.setValueAtTime(1.0, ctx.currentTime);
+      this.sfxBus.connect(this.masterGain);
+
+      this.musicBus = ctx.createGain();
+      this.musicBus.gain.setValueAtTime(0.82, ctx.currentTime);
+      this.musicBus.connect(this.masterGain);
+
+      this.voiceBus = ctx.createGain();
+      this.voiceBus.gain.setValueAtTime(1.0, ctx.currentTime);
+      this.voiceBus.connect(this.masterGain);
+
+      // Lightweight stereo hall impulse for ultra-subtle low-G footsteps
+      this.stepReverb = this._createSoftImpulse(ctx, 1.15, 2.8);
+      if (this.stepReverb) {
+        const revGain = ctx.createGain();
+        revGain.gain.setValueAtTime(0.28, ctx.currentTime);
+        this.stepReverb.connect(revGain);
+        revGain.connect(this.sfxBus);
+      }
+    }
+
+    _createSoftImpulse(ctx, durationSec, decay) {
       try {
-        this.welcomeVoice.pause();
-        this.welcomeVoice.currentTime = 0;
+        const len = Math.floor(ctx.sampleRate * durationSec);
+        const impulse = ctx.createBuffer(2, len, ctx.sampleRate);
+        for (let ch = 0; ch < 2; ch++) {
+          const data = impulse.getChannelData(ch);
+          for (let i = 0; i < len; i++) {
+            const env = Math.pow(1 - i / len, decay);
+            data[i] = (Math.random() * 2 - 1) * env * 0.45;
+          }
+        }
+        const conv = ctx.createConvolver();
+        conv.buffer = impulse;
+        return conv;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    async _decodeKey(key) {
+      if (this.decodedBuffers.has(key)) return this.decodedBuffers.get(key);
+      if (this.decodePromises.has(key)) return this.decodePromises.get(key);
+      const ctx = this.ctx;
+      if (!ctx) return null;
+
+      const promise = (async () => {
+        try {
+          let raw = this.rawBuffers.get(key);
+          if (!raw) {
+            const res = await fetch(this.assetUrls[key]);
+            if (!res.ok) return null;
+            raw = await res.arrayBuffer();
+            this.rawBuffers.set(key, raw);
+          }
+          // slice(0) preserves cached ArrayBuffer in case decodeAudioData detaches it
+          const decoded = await ctx.decodeAudioData(raw.slice(0));
+          this.decodedBuffers.set(key, decoded);
+          return decoded;
+        } catch (_) {
+          return null;
+        }
+      })();
+
+      this.decodePromises.set(key, promise);
+      return promise;
+    }
+
+    _schedule(ms, fn) {
+      const id = setTimeout(() => {
+        this.scheduledTimers = this.scheduledTimers.filter((t) => t !== id);
+        fn();
+      }, ms);
+      this.scheduledTimers.push(id);
+      return id;
+    }
+
+    _clearAudioTimers() {
+      this.scheduledTimers.forEach((id) => clearTimeout(id));
+      this.scheduledTimers = [];
+    }
+
+    track(node) {
+      this.activeNodes.add(node);
+      if (typeof node.addEventListener === 'function') {
+        node.addEventListener('ended', () => {
+          this.activeNodes.delete(node);
+          try { node.disconnect(); } catch (_) {}
+        }, { once: true });
+      }
+      return node;
+    }
+
+    _playBuffer(key, {
+      bus = 'sfx',
+      gain = 0.9,
+      delaySec = 0,
+      fadeInSec = 0,
+      fadeOutStartSec = null,
+      fadeOutSec = 0.25,
+      loop = false,
+      playbackRate = 1.0,
+      onCreated = null
+    } = {}) {
+      const ctx = this.ensureContext();
+      if (!ctx || this.muted) return;
+
+      const launch = (buffer) => {
+        if (!buffer || this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const startAt = now + Math.max(0, delaySec);
+
+        const src = this.track(this.ctx.createBufferSource());
+        src.buffer = buffer;
+        src.loop = loop;
+        src.playbackRate.setValueAtTime(playbackRate, startAt);
+
+        const g = this.ctx.createGain();
+        if (fadeInSec > 0) {
+          g.gain.setValueAtTime(0.0001, startAt);
+          g.gain.linearRampToValueAtTime(gain, startAt + fadeInSec);
+        } else {
+          g.gain.setValueAtTime(gain, startAt);
+        }
+
+        if (fadeOutStartSec !== null && !loop) {
+          const foStart = startAt + fadeOutStartSec;
+          g.gain.setValueAtTime(gain, foStart);
+          g.gain.exponentialRampToValueAtTime(0.0001, foStart + Math.max(0.05, fadeOutSec));
+        }
+
+        const targetBus = bus === 'ambience'
+          ? this.ambienceFilter
+          : (bus === 'music' ? this.musicBus : (bus === 'voice' ? this.voiceBus : this.sfxBus));
+
+        src.connect(g);
+        g.connect(targetBus);
+        src.start(startAt);
+
+        if (typeof onCreated === 'function') onCreated(src, g);
+      };
+
+      const cached = this.decodedBuffers.get(key);
+      if (cached) {
+        launch(cached);
+      } else {
+        this._decodeKey(key).then(launch);
+      }
+    }
+
+    setMuted(nextMuted) {
+      this.muted = Boolean(nextMuted);
+      if (this.muted) {
+        this.fadeOutAndStop(0.10);
+      } else {
+        const ctx = this.ensureContext();
+        if (ctx && this.masterGain) {
+          const now = ctx.currentTime;
+          this.masterGain.gain.cancelScheduledValues(now);
+          this.masterGain.gain.setTargetAtTime(0.96, now, 0.05);
+          if (this.ambienceMode && !this.ambienceNode) {
+            this._startAmbienceLoop(this.ambienceMode);
+          }
+        }
+      }
+    }
+
+    fadeOutAndStop(fadeSec = 0.16) {
+      this._clearAudioTimers();
+      this.ambienceMode = null;
+      if (this.ctx && this.masterGain) {
+        const now = this.ctx.currentTime;
+        this.masterGain.gain.cancelScheduledValues(now);
+        this.masterGain.gain.setValueAtTime(Math.max(0.0001, this.masterGain.gain.value), now);
+        this.masterGain.gain.exponentialRampToValueAtTime(0.0001, now + fadeSec);
+        setTimeout(() => {
+          this.stopAll();
+          if (!this.muted && this.ctx && this.masterGain) {
+            this.masterGain.gain.setValueAtTime(0.96, this.ctx.currentTime);
+          }
+        }, Math.round(fadeSec * 1000) + 30);
+      } else {
+        this.stopAll();
+      }
+    }
+
+    stopAll() {
+      this._clearAudioTimers();
+      try {
+        this.fallbackVoice.pause();
+        this.fallbackVoice.currentTime = 0;
       } catch (_) {}
+
       this.activeNodes.forEach((n) => {
         try { n.stop(); } catch (_) {}
         try { n.disconnect(); } catch (_) {}
       });
-      this.activeNodes = [];
+      this.activeNodes.clear();
+      this.ambienceNode = null;
+      this.scoreNode = null;
+      this.voiceNode = null;
+
+      if (this.ctx && this.musicBus) {
+        const now = this.ctx.currentTime;
+        this.musicBus.gain.cancelScheduledValues(now);
+        this.musicBus.gain.setValueAtTime(0.82, now);
+      }
+      if (this.ctx && this.ambienceBus) {
+        const now = this.ctx.currentTime;
+        this.ambienceBus.gain.cancelScheduledValues(now);
+        this.ambienceBus.gain.setValueAtTime(0.0001, now);
+      }
     }
 
-    track(node) {
-      this.activeNodes.push(node);
-      return node;
+    // Act 0 & Act 2 continuous deep-space lunar gravitational ambience (seamless loop)
+    startLunarAmbience(mode = 'walk') {
+      this.ambienceMode = mode;
+      if (this.muted) return;
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+
+      if (!this.ambienceNode) {
+        this._startAmbienceLoop(mode);
+      } else {
+        this._shapeAmbience(mode);
+      }
     }
 
-    // Subtle single low-gravity lunar bootstep crunch for Act 0 endless traversal (if audio unlocked)
+    _startAmbienceLoop(mode) {
+      if (this.ambienceNode || this.muted) return;
+      this._playBuffer('lunarAmbience', {
+        bus: 'ambience',
+        gain: 1.0,
+        loop: true,
+        onCreated: (src) => {
+          if (this.ambienceNode) {
+            try { src.stop(); } catch (_) {}
+            return;
+          }
+          this.ambienceNode = src;
+          src.addEventListener('ended', () => {
+            if (this.ambienceNode === src) this.ambienceNode = null;
+          }, { once: true });
+          this._shapeAmbience(mode);
+        }
+      });
+    }
+
+    _shapeAmbience(mode) {
+      if (!this.ctx || !this.ambienceBus || !this.ambienceFilter) return;
+      const now = this.ctx.currentTime;
+      const targetGain = mode === 'rhine' ? 0.36 : 0.30;
+      const targetFreq = mode === 'rhine' ? 3800 : 1750;
+      this.ambienceBus.gain.cancelScheduledValues(now);
+      this.ambienceBus.gain.setTargetAtTime(targetGain, now, 0.45);
+      this.ambienceFilter.frequency.cancelScheduledValues(now);
+      this.ambienceFilter.frequency.setTargetAtTime(targetFreq, now, 0.45);
+    }
+
+    // Act 2 interactive polish: tilting camera upward toward the 45m crystal spire gently opens shimmer
+    setSpireGaze(pitch01) {
+      if (!this.ctx || !this.ambienceFilter || !this.ambienceNode || this.ambienceMode !== 'rhine') return;
+      const p = Math.max(0, Math.min(1, pitch01));
+      const now = this.ctx.currentTime;
+      this.ambienceFilter.frequency.setTargetAtTime(3400 + p * 3400, now, 0.14);
+    }
+
+    _fadeAmbienceTo(targetGain, tauSec = 0.25) {
+      if (!this.ctx || !this.ambienceBus) return;
+      const now = this.ctx.currentTime;
+      this.ambienceBus.gain.cancelScheduledValues(now);
+      this.ambienceBus.gain.setTargetAtTime(Math.max(0.0001, targetGain), now, tauSec);
+    }
+
+    // Ultra-subtle low-gravity lunar bootstep crunch for Act 0 strolling (only when audio unlocked)
     playWalkStep(isLeft = true) {
       if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
       const ctx = this.ctx;
       const now = ctx.currentTime;
 
-      // Soft low-G thud
+      // Soft sub-bass moonboot thump
       const osc = this.track(ctx.createOscillator());
       const g = ctx.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(isLeft ? 64 : 58, now);
-      osc.frequency.exponentialRampToValueAtTime(28, now + 0.14);
-      g.gain.setValueAtTime(0.0008, now);
-      g.gain.linearRampToValueAtTime(0.036, now + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0008, now + 0.18);
-      osc.connect(g).connect(ctx.destination);
+      osc.frequency.setValueAtTime(isLeft ? 56 : 51, now);
+      osc.frequency.exponentialRampToValueAtTime(26, now + 0.13);
+      g.gain.setValueAtTime(0.0005, now);
+      g.gain.linearRampToValueAtTime(0.022, now + 0.018);
+      g.gain.exponentialRampToValueAtTime(0.0004, now + 0.16);
+      osc.connect(g);
+      g.connect(this.sfxBus);
       osc.start(now);
-      osc.stop(now + 0.2);
+      osc.stop(now + 0.18);
 
-      // Fine regolith lunar dust crunch
-      const dur = 0.14;
+      // Softly filtered lunar dust grain into hall reverb
+      const dur = 0.11;
       const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * dur), ctx.sampleRate);
       const data = buf.getChannelData(0);
-      for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (data.length * 0.45));
+      for (let i = 0; i < data.length; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (data.length * 0.38));
+      }
       const src = this.track(ctx.createBufferSource());
       src.buffer = buf;
       const bp = ctx.createBiquadFilter();
       bp.type = 'bandpass';
-      bp.frequency.setValueAtTime(isLeft ? 920 : 1080, now);
-      bp.Q.value = 1.4;
+      bp.frequency.setValueAtTime(isLeft ? 780 : 920, now);
+      bp.Q.value = 1.6;
       const ng = ctx.createGain();
-      ng.gain.setValueAtTime(0.0005, now);
-      ng.gain.linearRampToValueAtTime(0.018, now + 0.025);
-      ng.gain.exponentialRampToValueAtTime(0.0005, now + dur);
-      src.connect(bp).connect(ng).connect(ctx.destination);
+      ng.gain.setValueAtTime(0.0004, now);
+      ng.gain.linearRampToValueAtTime(0.012, now + 0.02);
+      ng.gain.exponentialRampToValueAtTime(0.0004, now + dur);
+      src.connect(bp);
+      bp.connect(ng);
+      ng.connect(this.sfxBus);
+      if (this.stepReverb) ng.connect(this.stepReverb);
       src.start(now);
       src.stop(now + dur + 0.02);
     }
 
-    // Click #1: Rapid low-G surge rush across lunar plain + crystalline magnetic brake (~2.4s)
-    playLunarApproach(durationSec = 2.4) {
+    // Click #1: Rapid anti-gravity magnetic glide rush across lunar plain + sub-bass brake (~2.33s)
+    playLunarApproach(durationSec = 2.33) {
       const ctx = this.ensureContext();
       if (!ctx) return;
-      const now = ctx.currentTime;
-      const dur = Math.max(1.5, durationSec);
+      if (!this.ambienceNode) this.startLunarAmbience('walk');
+      // Subtle ambient lift as we speed toward the 45m crystal spire
+      this._fadeAmbienceTo(0.24, 0.3);
 
-      // Filtered wind / anti-G glide surge matching S-curve speed peak at 0.5 * dur
-      const noiseBuf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * dur), ctx.sampleRate);
-      const data = noiseBuf.getChannelData(0);
-      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-
-      const noise = this.track(ctx.createBufferSource());
-      noise.buffer = noiseBuf;
-      const bp = ctx.createBiquadFilter();
-      bp.type = 'bandpass';
-      bp.Q.value = 2.2;
-      bp.frequency.setValueAtTime(220, now);
-      bp.frequency.exponentialRampToValueAtTime(1650, now + dur * 0.52);
-      bp.frequency.exponentialRampToValueAtTime(340, now + dur);
-
-      const nGain = ctx.createGain();
-      nGain.gain.setValueAtTime(0.001, now);
-      nGain.gain.linearRampToValueAtTime(0.085, now + dur * 0.48);
-      nGain.gain.exponentialRampToValueAtTime(0.001, now + dur);
-      noise.connect(bp).connect(nGain).connect(ctx.destination);
-      noise.start(now);
-      noise.stop(now + dur + 0.04);
-
-      // Rising crystalline gravity spire resonance
-      [98, 146.83, 220, 329.63].forEach((freq, i) => {
-        const osc = this.track(ctx.createOscillator());
-        const g = ctx.createGain();
-        osc.type = i === 0 ? 'triangle' : 'sine';
-        osc.frequency.setValueAtTime(freq * 0.88, now);
-        osc.frequency.exponentialRampToValueAtTime(freq * 1.12, now + dur * 0.65);
-        osc.frequency.linearRampToValueAtTime(freq, now + dur);
-
-        g.gain.setValueAtTime(0.0008, now);
-        g.gain.linearRampToValueAtTime(0.036 / (1 + i * 0.28), now + dur * 0.58);
-        g.gain.exponentialRampToValueAtTime(0.001, now + dur + 0.18);
-        osc.connect(g).connect(ctx.destination);
-        osc.start(now);
-        osc.stop(now + dur + 0.22);
+      // Fit mastered 2.61s rush precisely to clip duration while preserving lush magnetic tone
+      const rate = Math.max(0.88, Math.min(1.12, 2.48 / Math.max(1.8, durationSec)));
+      this._playBuffer('approachRush', {
+        bus: 'sfx',
+        gain: 0.90,
+        playbackRate: rate
       });
     }
 
-    // Arrival harmonic chime when Rhine auth ring deploys
+    // Arrival: Rhine Lab porcelain-clean holographic auth ring deploys
     playRhineDeploy() {
       const ctx = this.ensureContext();
       if (!ctx) return;
-      const now = ctx.currentTime;
-      this._beep(ctx, 523.25, now, 0.22, 0.068, 'sine');
-      this._beep(ctx, 783.99, now + 0.08, 0.28, 0.068, 'sine');
+      this.startLunarAmbience('rhine');
+      this._playBuffer('rhineDeploy', {
+        bus: 'sfx',
+        gain: 0.84
+      });
     }
 
-    // Click #2: Rhine Lab precision verification + radial latches
+    // Click #2: Rhine Lab precision titanium radial latches + crystalline clearance unlock (1.50s)
     playRhineVerify() {
       const ctx = this.ensureContext();
       if (!ctx) return;
-      const now = ctx.currentTime;
-
-      this._beep(ctx, 880, now, 0.08, 0.11, 'sine');
-      this._beep(ctx, 1320, now + 0.07, 0.11, 0.095, 'triangle');
-
-      [0.24, 0.42, 0.60, 0.78].forEach((t, i) => {
-        this._mechClick(ctx, now + t, 320 + i * 95);
-      });
-
-      const osc = this.track(ctx.createOscillator());
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(240, now + 0.15);
-      osc.frequency.exponentialRampToValueAtTime(1180, now + 1.25);
-      gain.gain.setValueAtTime(0.001, now + 0.15);
-      gain.gain.linearRampToValueAtTime(0.085, now + 0.85);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 1.38);
-      osc.connect(gain).connect(ctx.destination);
-      osc.start(now + 0.15);
-      osc.stop(now + 1.42);
-
-      [659.25, 987.77, 1318.5].forEach((freq, idx) => {
-        this._beep(ctx, freq, now + 1.05 + idx * 0.03, 0.42, 0.08, 'sine');
+      // Gently breathe down ambience before vertical launch ignition
+      this._fadeAmbienceTo(0.12, 0.45);
+      this._playBuffer('rhineVerify', {
+        bus: 'sfx',
+        gain: 0.94
       });
     }
 
-    // Hyper-speed vertical orbital ascent
+    // Act 3: Hyper-speed vertical orbital elevator shaft ignition & plasma ascent (1.75s)
     playHyperAscent() {
       const ctx = this.ensureContext();
       if (!ctx) return;
-      const now = ctx.currentTime;
-      const dur = 1.72;
+      this.ambienceMode = null;
+      this._fadeAmbienceTo(0.0001, 0.16);
+      this._schedule(420, () => {
+        if (this.ambienceNode && this.ambienceMode === null) {
+          try { this.ambienceNode.stop(); } catch (_) {}
+          this.ambienceNode = null;
+        }
+      });
 
-      const sub = this.track(ctx.createOscillator());
-      const subGain = ctx.createGain();
-      sub.type = 'sawtooth';
-      sub.frequency.setValueAtTime(52, now);
-      sub.frequency.exponentialRampToValueAtTime(168, now + dur * 0.84);
-      sub.frequency.exponentialRampToValueAtTime(64, now + dur);
-
-      const subFilter = ctx.createBiquadFilter();
-      subFilter.type = 'lowpass';
-      subFilter.frequency.setValueAtTime(180, now);
-      subFilter.frequency.exponentialRampToValueAtTime(950, now + dur * 0.82);
-      subFilter.frequency.exponentialRampToValueAtTime(240, now + dur);
-
-      subGain.gain.setValueAtTime(0.001, now);
-      subGain.gain.linearRampToValueAtTime(0.145, now + 0.25);
-      subGain.gain.setValueAtTime(0.135, now + dur * 0.78);
-      subGain.gain.exponentialRampToValueAtTime(0.001, now + dur);
-
-      sub.connect(subFilter).connect(subGain).connect(ctx.destination);
-      sub.start(now);
-      sub.stop(now + dur + 0.05);
-
-      const noiseBuf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * dur), ctx.sampleRate);
-      const data = noiseBuf.getChannelData(0);
-      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-
-      const noise = this.track(ctx.createBufferSource());
-      noise.buffer = noiseBuf;
-      const bp = ctx.createBiquadFilter();
-      bp.type = 'bandpass';
-      bp.Q.value = 2.6;
-      bp.frequency.setValueAtTime(360, now);
-      bp.frequency.exponentialRampToValueAtTime(2600, now + dur * 0.82);
-      bp.frequency.exponentialRampToValueAtTime(520, now + dur);
-
-      const nGain = ctx.createGain();
-      nGain.gain.setValueAtTime(0.001, now);
-      nGain.gain.linearRampToValueAtTime(0.1, now + 0.35);
-      nGain.gain.exponentialRampToValueAtTime(0.001, now + dur);
-
-      noise.connect(bp).connect(nGain).connect(ctx.destination);
-      noise.start(now);
-      noise.stop(now + dur);
-
-      this._beep(ctx, 1046.5, now + dur - 0.16, 0.35, 0.072, 'sine');
-    }
-
-    // Pneumatic door slide + ethereal deep space pad
-    playDoorOpenAndVista() {
-      const ctx = this.ensureContext();
-      if (!ctx) return;
-      const now = ctx.currentTime;
-
-      const dur = 0.85;
-      const noiseBuf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * dur), ctx.sampleRate);
-      const data = noiseBuf.getChannelData(0);
-      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-      const src = this.track(ctx.createBufferSource());
-      src.buffer = noiseBuf;
-      const hp = ctx.createBiquadFilter();
-      hp.type = 'bandpass';
-      hp.frequency.setValueAtTime(1750, now);
-      hp.frequency.exponentialRampToValueAtTime(520, now + dur);
-      hp.Q.value = 1.8;
-      const g = ctx.createGain();
-      g.gain.setValueAtTime(0.001, now);
-      g.gain.linearRampToValueAtTime(0.11, now + 0.07);
-      g.gain.exponentialRampToValueAtTime(0.001, now + dur);
-      src.connect(hp).connect(g).connect(ctx.destination);
-      src.start(now);
-      src.stop(now + dur);
-
-      const padFreqs = [146.83, 220.0, 293.66, 369.99, 440.0, 659.25];
-      padFreqs.forEach((freq, idx) => {
-        const osc = this.track(ctx.createOscillator());
-        const gain = ctx.createGain();
-        const lp = ctx.createBiquadFilter();
-        osc.type = idx < 2 ? 'triangle' : 'sine';
-        osc.frequency.setValueAtTime(freq, now + 0.16);
-        lp.type = 'lowpass';
-        lp.frequency.setValueAtTime(1350, now + 0.16);
-
-        gain.gain.setValueAtTime(0.0005, now + 0.16);
-        gain.gain.linearRampToValueAtTime(0.034 / (1 + idx * 0.12), now + 1.4);
-        gain.gain.exponentialRampToValueAtTime(0.0008, now + 7.5);
-
-        osc.connect(lp).connect(gain).connect(ctx.destination);
-        osc.start(now + 0.16);
-        osc.stop(now + 7.6);
+      this._playBuffer('hyperAscent', {
+        bus: 'sfx',
+        gain: 0.94
       });
     }
 
-    // Star of Hope warm chime + gentle Mandarin female voice "欢迎来到反重力"
+    // Act 4 & 5: Heavy orbital double airlock doors open -> Lone Trail warm strings & piano bloom
+    playDoorOpenAndVista() {
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+
+      // Reset music bus to full bloom level
+      if (this.musicBus) {
+        const now = ctx.currentTime;
+        this.musicBus.gain.cancelScheduledValues(now);
+        this.musicBus.gain.setValueAtTime(0.84, now);
+      }
+
+      // Stop any previous score if re-jumped from preview dock
+      if (this.scoreNode) {
+        try { this.scoreNode.stop(); } catch (_) {}
+        this.scoreNode = null;
+      }
+
+      // Heavy machined blast door disengage + pneumatic decompression slide
+      this._playBuffer('airlockDoor', {
+        bus: 'sfx',
+        gain: 0.88
+      });
+
+      // Soaring Lone Trail strings bloom smoothly right behind the airlock decompression hiss
+      this._playBuffer('orbitalScore', {
+        bus: 'music',
+        gain: 0.86,
+        delaySec: 0.14,
+        onCreated: (src) => {
+          this.scoreNode = src;
+          src.addEventListener('ended', () => {
+            if (this.scoreNode === src) this.scoreNode = null;
+          }, { once: true });
+        }
+      });
+    }
+
+    // Act 6: Star of Hope celestial shimmer + auto-ducking + hall-reverberant "Welcome to Antigravity."
     playWelcomeMoment() {
       const ctx = this.ensureContext();
       if (ctx) {
-        const now = ctx.currentTime;
-        const chime = [587.33, 739.99, 880.0, 1174.66, 1479.98];
-        chime.forEach((f, i) => {
-          this._beep(ctx, f, now + i * 0.085, 1.4, 0.048, 'sine');
+        this._playBuffer('hopeStarChime', {
+          bus: 'sfx',
+          gain: 0.66
         });
+
+        // Smooth cinema auto-ducking on the orchestral score while Arabella speaks (~1.86s),
+        // then rise gracefully right into the natural solo piano closing resolution!
+        if (this.musicBus && !this.muted && this.voiceEnabled) {
+          const now = ctx.currentTime;
+          this.musicBus.gain.cancelScheduledValues(now);
+          this.musicBus.gain.setValueAtTime(Math.max(0.01, this.musicBus.gain.value), now);
+          this.musicBus.gain.linearRampToValueAtTime(0.44, now + 0.30);
+          this.musicBus.gain.setValueAtTime(0.44, now + 2.05);
+          this.musicBus.gain.linearRampToValueAtTime(0.88, now + 2.95);
+        }
       }
 
       if (!this.muted && this.voiceEnabled) {
-        try {
-          this.welcomeVoice.currentTime = 0;
-          setTimeout(() => {
-            if (!this.muted && this.voiceEnabled) {
-              this.welcomeVoice.play().catch(() => {});
+        if (ctx) {
+          this._playBuffer('welcomeVoice', {
+            bus: 'voice',
+            gain: 0.96,
+            delaySec: 0.16,
+            onCreated: (src) => {
+              this.voiceNode = src;
+              src.addEventListener('ended', () => {
+                if (this.voiceNode === src) this.voiceNode = null;
+              }, { once: true });
             }
-          }, 180);
-        } catch (_) {}
+          });
+        } else {
+          this._schedule(160, () => {
+            if (!this.muted && this.voiceEnabled) {
+              try {
+                this.fallbackVoice.currentTime = 0;
+                this.fallbackVoice.play().catch(() => {});
+              } catch (_) {}
+            }
+          });
+        }
       }
     }
 
-    _beep(ctx, freq, startTime, duration, peak, type = 'sine') {
-      const osc = this.track(ctx.createOscillator());
-      const gain = ctx.createGain();
-      osc.type = type;
-      osc.frequency.setValueAtTime(freq, startTime);
-      gain.gain.setValueAtTime(0.0008, startTime);
-      gain.gain.linearRampToValueAtTime(peak, startTime + 0.015);
-      gain.gain.exponentialRampToValueAtTime(0.0008, startTime + duration);
-      osc.connect(gain).connect(ctx.destination);
-      osc.start(startTime);
-      osc.stop(startTime + duration + 0.02);
-    }
-
-    _mechClick(ctx, startTime, freq) {
-      const osc = this.track(ctx.createOscillator());
-      const gain = ctx.createGain();
-      osc.type = 'square';
-      osc.frequency.setValueAtTime(freq, startTime);
-      osc.frequency.exponentialRampToValueAtTime(95, startTime + 0.045);
-      gain.gain.setValueAtTime(0.085, startTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.055);
-      osc.connect(gain).connect(ctx.destination);
-      osc.start(startTime);
-      osc.stop(startTime + 0.06);
+    // Smoothly protect final piano resolution tail during Act 6 reveal dissolve
+    prepareRevealTail(revealSec = 1.05) {
+      if (!this.ctx || !this.masterGain || this.muted) return;
+      const now = this.ctx.currentTime;
+      const fadeStart = now + Math.max(0.35, revealSec * 0.52);
+      const fadeEnd = now + revealSec + 0.42;
+      this.masterGain.gain.cancelScheduledValues(now);
+      this.masterGain.gain.setValueAtTime(Math.max(0.001, this.masterGain.gain.value), fadeStart);
+      this.masterGain.gain.exponentialRampToValueAtTime(0.0001, fadeEnd);
     }
   }
 
@@ -1465,6 +1747,7 @@
         : Math.max(hoverPitch * 0.78, cam.dragPitchBoost);
       cam.curPitch += (targetPitch - cam.curPitch) * 0.085;
       fx.tiltPitch = cam.curPitch;
+      if (currentState === 'rhine') audio.setSpireGaze(cam.curPitch);
 
       const yawDeg = (cam.smoothX - 0.5) * 3.2;
       const pitchDeg = cam.curPitch * 7.8; // Crisp 3D upward tilt without distorting edges
@@ -1553,6 +1836,11 @@
   function enterWalk() {
     clearScheduled();
     audio.stopAll();
+    if (!audio.muted && audio.ctx && audio.masterGain) {
+      audio.masterGain.gain.cancelScheduledValues(audio.ctx.currentTime);
+      audio.masterGain.gain.setValueAtTime(0.96, audio.ctx.currentTime);
+    }
+    audio.startLunarAmbience('walk');
     currentState = 'walk';
     cam.dragPitchBoost = 0;
 
@@ -1858,6 +2146,7 @@
     clearScheduled();
     currentState = 'reveal';
     fx.setMode('reveal');
+    audio.prepareRevealTail(CONFIG.durations.reveal / 1000);
     overlay.classList.add('revealing');
 
     later(CONFIG.durations.reveal, () => {
@@ -1869,7 +2158,7 @@
 
   function skipIntro() {
     clearScheduled();
-    audio.stopAll();
+    audio.fadeOutAndStop(0.16);
     currentState = 'done';
     overlay.classList.add('revealing');
     later(320, () => {
@@ -1912,8 +2201,7 @@
   btnSkip.addEventListener('click', skipIntro);
 
   btnMute.addEventListener('click', () => {
-    audio.muted = !audio.muted;
-    if (audio.muted) audio.stopAll();
+    audio.setMuted(!audio.muted);
     btnMute.innerHTML = audio.muted
       ? '<span id="mute-icon">🔇</span> MUTED'
       : '<span id="mute-icon">🔊</span> AUDIO ON';

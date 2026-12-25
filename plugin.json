@@ -1,8 +1,8 @@
 {
   "name": "agy-coldstart-intro",
   "displayName": "AGY Cold-Start Intro (2K 60fps)",
-  "description": "Zero-ASAR native CDP 2K 60fps six-act interactive cold-start cinematic intro for Antigravity, with instant ESC skip, isolated iframe lifecycle, and zero conflict with AGY-Context.",
-  "version": "1.0.0",
+  "description": "Zero-ASAR native CDP 2K 60fps six-act interactive cold-start cinematic intro for Antigravity, with custom Lone Trail / Rhine Lab 48kHz stereo cinema audio, instant ESC skip, isolated iframe lifecycle, and zero conflict with AGY-Context.",
+  "version": "1.1.0",
   "logo": "assets/logo.svg",
   "homepage": "https://github.com/Piflyfly/agy-coldstart-intro",
   "repository": "https://github.com/Piflyfly/agy-coldstart-intro",

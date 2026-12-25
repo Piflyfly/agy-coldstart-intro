@@ -1321,11 +1321,12 @@ body.embed-mode .welcome-caption {
 }
 
 .welcome-title {
-  font-family: "DengXian Light", "Microsoft YaHei UI Light", "Source Han Serif SC", "Noto Serif SC", "STSong", Georgia, serif;
-  font-size: clamp(30px, 3.5vw, 50px);
-  font-weight: 300;
-  letter-spacing: 0.48em;
-  padding-left: 0.48em;
+  font-family: "Segoe UI Light", "Helvetica Neue", "Inter", Arial, sans-serif;
+  font-size: clamp(22px, 2.75vw, 42px);
+  font-weight: 200;
+  letter-spacing: 0.36em;
+  padding-left: 0.36em;
+  white-space: nowrap;
   color: #fffdf7;
   text-shadow:
     0 0 34px rgba(255, 220, 145, 0.65),
@@ -1335,8 +1336,8 @@ body.embed-mode .welcome-caption {
 }
 
 .welcome-caption.visible .welcome-title {
-  letter-spacing: 0.38em;
-  padding-left: 0.38em;
+  letter-spacing: 0.25em;
+  padding-left: 0.25em;
 }
 
 .welcome-en {
